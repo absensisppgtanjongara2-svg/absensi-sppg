@@ -59,6 +59,7 @@ video,#preview{width:100%;max-height:380px;object-fit:contain;border-radius:12px
 dialog{border:0;border-radius:16px;padding:22px;width:min(92vw,360px)}dialog::backdrop{background:#0008}
 .sk{display:inline-block;width:80%;height:14px;border-radius:7px;background:#e4e9f1}
 @media(max-width:900px){aside{top:0;height:100%;z-index:40}#shade{z-index:35}#clock{font-size:11px}}
+#done{max-width:620px;margin:24px auto;padding:14px;text-align:center}#done i{display:grid;place-items:center;width:68px;height:68px;margin:0 auto 14px;border-radius:50%;background:var(--ok);color:#fff;font:800 34px/1 sans-serif}
 </style>
 </head>
 <body>
@@ -66,11 +67,12 @@ dialog{border:0;border-radius:16px;padding:22px;width:min(92vw,360px)}dialog::ba
 <header class="bar"><button id="menu" class="soft" aria-label="Menu admin">☰</button><img id="logo" alt="Logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23d94c7f'/%3E%3Cpath d='M11 21l6 6 12-14' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E"><h1 id="title">Absensi Relawan SPPG</h1><div id="clock" role="timer">Menyinkronkan…</div></header>
 <dialog id="dlg"><form id="loginForm"><h2>Login admin</h2><label for="user">Username</label><input id="user" autocomplete="username" required><label for="pin">Password</label><input id="pin" type="password" autocomplete="current-password" required><div id="loginMsg" class="msg hidden" role="alert"></div><button class="full">Masuk</button><button type="button" class="soft full" id="cancel">Batal</button></form></dialog>
 <div id="toast" class="hidden" role="status"></div>
+<div id="done" class="hidden"><div class="card"><i aria-hidden="true">✓</i><h2 tabindex="-1" id="doneTitle">Terima kasih sudah melakukan absensi</h2><p id="doneInfo" class="mute"></p><button class="full" id="again">Kembali ke halaman absensi</button></div></div>
 <div id="form">
   <div class="card"><h2>Pengumuman</h2><div id="ann" class="mute"><span class="sk"></span></div></div>
   <div class="card">
-    <label for="search">Nama atau NIK lengkap</label><input id="search" placeholder="Minimal 3 huruf" autocomplete="off">
-    <div id="matches"></div><div id="chosen" class="msg hidden"></div>
+    <label for="search">Nama atau NIK lengkap</label><input id="search" placeholder="Ketik 1 huruf nama" autocomplete="off">
+    <div id="matches" class="list"></div><div id="chosen" class="msg hidden"></div>
     <div id="pinBox" class="hidden"><label for="vpin">PIN relawan</label><input id="vpin" type="password" inputmode="numeric"></div>
     <label for="kind">Jenis absensi</label><select id="kind"><option value="MASUK">Absen masuk</option><option value="PULANG">Absen pulang</option></select>
     <label>Lokasi</label><div id="gps" class="msg" role="status">Meminta izin lokasi…</div><button class="soft full" id="gpsBtn">Coba lagi</button>
@@ -102,6 +104,7 @@ dialog{border:0;border-radius:16px;padding:22px;width:min(92vw,360px)}dialog::ba
     <div class="card" id="hist"><h2>Riwayat absensi</h2><div class="top"><input id="q" placeholder="Cari nama" style="flex:1"><input id="from" type="date" aria-label="Dari tanggal" style="width:auto"><input id="to" type="date" aria-label="Sampai tanggal" style="width:auto"><button class="soft" id="csv">Ekspor CSV</button></div><div class="scroll"><table><thead><tr><th>Tanggal</th><th>Jam</th><th>Nama</th><th>Jenis</th><th>Lokasi</th><th>Foto</th><th>Keterangan</th></tr></thead><tbody id="rows"></tbody></table></div><div id="more" class="mute"></div></div>
     <div class="card" id="team"><h2>Status relawan hari ini</h2><div id="people" class="list"></div></div>
     <div class="card" id="news"><h2>Buat pengumuman</h2><textarea id="newsText" rows="3" aria-label="Isi pengumuman"></textarea><button class="full" id="publish">Terbitkan pengumuman</button><div id="newsMsg" class="mute" role="status"></div></div>
+    <div class="card"><h2>Fitur absen pulang</h2><label><input type="checkbox" id="pulang" style="width:auto"> Aktifkan absen pulang</label></div>
     <div class="card"><h2>Identitas portal</h2><label for="judul">Judul</label><input id="judul" maxlength="60"><label for="logoFile">Logo (PNG, JPG, WebP, maks 2 MB)</label><input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp"><button class="full" id="savePortal">Simpan identitas</button><button class="soft full" id="resetLogo">Pakai logo bawaan</button></div>
     <div class="card"><h2>Aturan lokasi dan jam</h2><label for="unit">Unit SPPG (sama persis dengan MASTER_RELAWAN)</label><input id="unit"><label for="lat">Latitude</label><input id="lat" inputmode="decimal"><label for="lng">Longitude</label><input id="lng" inputmode="decimal"><label for="radius">Radius (meter)</label><input id="radius" type="number" value="100"><label for="jam">Batas jam masuk</label><input id="jam" type="time" value="07:00"><label><input type="checkbox" id="tolak" style="width:auto"> Tolak absen di luar radius</label><button class="soft full" id="here">Isi dengan lokasi saya</button><button class="full" id="saveGeo">Simpan aturan</button></div>
   </main>
@@ -121,11 +124,12 @@ let person=null,gps=null,photo='',timer,seq=0,token='',db=null,days=30,kind='';
 let base=0,mark=0,jamMasuk='07:00',stream=null;
 const DEF=$('logo').src, now=()=>base+performance.now()-mark;
 const waktu=ms=>new Date(ms).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-function identitas(r){$('title').textContent=document.title=r.judul;$('logo').src=r.logo||DEF;$('judul').value=r.judul}
+function identitas(r){$('title').textContent=document.title=r.judul;$('logo').src=r.logo||DEF;if(document.activeElement!==$('judul'))$('judul').value=r.judul}
+function aturPulang(on){const o=$('kind').options[1];o.hidden=o.disabled=!on;if(!on&&$('kind').value==='PULANG'){$('kind').value='MASUK';hapusFoto()}$('pulang').checked=on}
 async function sync(){
   const a=performance.now();
-  try{const r=await run('getInfoAwal'),b=performance.now();base=r.now+(b-a)/2;mark=b;jamMasuk=r.jamMasuk;store('info',{...r,selisih:base-Date.now()});identitas(r);$('ann').textContent=r.announcement}
-  catch(e){const c=store('info');if(c){identitas(c);$('ann').textContent=c.announcement;jamMasuk=c.jamMasuk;if(!base){base=Date.now()+c.selisih;mark=performance.now()}}else $('ann').textContent=e.message}
+  try{const r=await run('getInfoAwal'),b=performance.now();base=r.now+(b-a)/2;mark=b;jamMasuk=r.jamMasuk;store('info',{...r,selisih:base-Date.now()});identitas(r);aturPulang(r.pulang!==false);$('ann').textContent=r.announcement;muatRelawan()}
+  catch(e){const c=store('info');if(c){identitas(c);$('ann').textContent=c.announcement;jamMasuk=c.jamMasuk;aturPulang(c.pulang!==false);if(!base){base=Date.now()+c.selisih;mark=performance.now()}}else $('ann').textContent=e.message}
 }
 sync();setInterval(sync,3e5);
 setInterval(()=>{if(base)$('clock').textContent=waktu(now()).replace(', ','\n')+' WIB'},1000);
@@ -143,16 +147,16 @@ locate();$('gpsBtn').onclick=locate;
 /* ---------- identitas relawan ---------- */
 function pilih(p){person=p;store('orang',p);$('matches').innerHTML='';$('search').value=p.nama;$('chosen').textContent=p.nama+', NIK '+p.nik+', '+p.bidang+', '+p.unit;
   $('chosen').classList.remove('hidden');$('pinBox').classList.toggle('hidden',!p.perluPin);$('vpin').value='';hapusFoto()}
-$('search').oninput=()=>{
-  clearTimeout(timer);person=null;hapusFoto();$('chosen').classList.add('hidden');$('pinBox').classList.add('hidden');
-  const q=$('search').value.trim(),n=++seq;$('matches').innerHTML='';
-  if(q.length<3)return;
-  timer=setTimeout(()=>run('cariRelawan',q).then(list=>{
-    if(n!==seq)return;
-    if(!list.length)return $('matches').textContent='Relawan tidak ditemukan.';
-    list.forEach(p=>{const b=document.createElement('button');b.className='soft full';b.textContent=p.nama+' ('+p.nik+')';b.onclick=()=>pilih(p);$('matches').appendChild(b)});
-  }).catch(e=>toast(e.message)),300);
-};
+let roster=store('roster')||[],memuat=true;
+const muatRelawan=()=>run('daftarRelawan').then(l=>{roster=l;store('roster',l);memuat=false;cari()}).catch(()=>{memuat=false});
+function cari(){
+  const q=$('search').value.trim().toLowerCase(),box=$('matches');box.innerHTML='';
+  if(!q||person)return;
+  const hit=roster.filter(p=>p.nama.toLowerCase().includes(q)).sort((a,b)=>b.nama.toLowerCase().startsWith(q)-a.nama.toLowerCase().startsWith(q));
+  if(!hit.length)return box.textContent=memuat?'Memuat daftar relawan…':'Relawan tidak ditemukan.';
+  hit.slice(0,20).forEach(p=>{const b=document.createElement('button');b.className='soft full';b.textContent=p.nama+' ('+p.nik+')';b.onclick=()=>pilih(p);box.appendChild(b)});
+}
+$('search').oninput=()=>{person=null;hapusFoto();$('chosen').classList.add('hidden');$('pinBox').classList.add('hidden');cari()};
 /* ---------- kamera + stempel ---------- */
 function stop(){stream&&stream.getTracks().forEach(t=>t.stop());stream=null;$('video').classList.add('hidden');$('cam').textContent='Buka kamera'}
 function hapusFoto(){photo=null;stop();$('preview').classList.add('hidden')}
@@ -181,12 +185,14 @@ function jepret(){
 /* ---------- kirim + antrean offline ---------- */
 let queue=store('antre')||[],busy=false;
 const simpanAntre=()=>store('antre',queue.map(({pin,...q})=>q));
+let jalan=Promise.resolve();
+const flush=()=>jalan=jalan.then(kirim).catch(()=>{busy=false});
 function drawQueue(){$('queue').innerHTML=queue.map((q,i)=>'<div class="msg"><b>Menunggu kirim</b>: '+esc(q.nama)+', '+esc(q.jenis)+', '+waktu(q.diambil)+(q.error?'<br>'+esc(q.error):'')+' <button class="soft" data-del="'+i+'">Hapus</button></div>').join('')}
 $('queue').onclick=e=>{const b=e.target.closest('[data-del]');if(b&&!busy){queue.splice(b.dataset.del,1);simpanAntre();drawQueue()}};
-async function flush(){
-  if(busy||!navigator.onLine)return;busy=true;
+async function kirim(){
+  if(!navigator.onLine)return;busy=true;
   for(const q of [...queue]){
-    try{const r=await run('simpanAbsensi',{...q,pin:q.pin||$('vpin').value});queue.splice(queue.indexOf(q),1);toast(r.message+': '+r.nama+', '+r.hadir+', '+r.statusLokasi)}
+    try{const r=await run('simpanAbsensi',{...q,pin:q.pin||$('vpin').value});const asli=queue.find(x=>x.diambil===q.diambil&&x.token===q.token);asli.ok=r;queue.splice(queue.indexOf(asli),1);toast(r.message+': '+r.nama+', '+r.hadir+', '+r.statusLokasi)}
     catch(e){if(e.net)break;if(/SUDAH TERCATAT/.test(e.message)){queue.splice(queue.indexOf(q),1);toast(e.message)}else{q.error=e.message;toast(e.message)}}
   }
   busy=false;drawQueue();
@@ -196,8 +202,12 @@ $('send').onclick=async()=>{
   if(!person||!gps||!photo)return toast(!person?'Pilih nama relawan dulu.':!gps?'Lokasi belum terverifikasi.':'Ambil foto dulu.');
   const item={token:person.token,nama:person.nama,pin:$('vpin').value,jenis:$('kind').value,dinasLuar:$('dinas').checked,latitude:photo.gps.latitude,longitude:photo.gps.longitude,photoData:photo.data,diambil:photo.at,keterangan:$('note').value};
   queue.push(item);simpanAntre();hapusFoto();drawQueue();$('send').disabled=true;$('result').textContent=navigator.onLine?'Mengirim…':'Disimpan, akan dikirim saat online.';
-  await flush();const sisa=queue.includes(item);$('result').textContent=sisa?'Belum terkirim. Lihat antrean di bawah.':'Selesai diproses.';$('send').disabled=false;
+  await flush();$('send').disabled=false;
+  if(item.ok)return selesai(item.ok.nama+', '+item.ok.hadir+', pukul '+item.ok.jam);
+  $('result').textContent=queue.includes(item)?'Belum terkirim. Lihat antrean di bawah.':'Absensi ini sudah tercatat sebelumnya.';
 };
+function selesai(info){$('form').classList.add('hidden');$('done').classList.remove('hidden');$('doneInfo').textContent=info;scrollTo(0,0);$('doneTitle').focus()}
+$('again').onclick=()=>{$('done').classList.add('hidden');$('form').classList.remove('hidden');$('note').value=$('vpin').value='';$('dinas').checked=false;$('result').textContent='Lengkapi identitas, lokasi, dan foto.'};
 const lama=store('orang');if(lama)pilih(lama);drawQueue();flush();setInterval(flush,60000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
@@ -211,13 +221,13 @@ $('loginForm').onsubmit=e=>{
   e.preventDefault();const m=$('loginMsg');m.classList.remove('hidden');m.textContent='Memeriksa…';
   run('loginAdmin',$('user').value,$('pin').value).then(r=>{
     if(!r.success)return m.textContent=r.message;
-    token=r.token;$('pin').value='';m.classList.add('hidden');$('dlg').close();hapusFoto();$('form').classList.add('hidden');$('admin').classList.remove('hidden');
+    token=r.token;$('pin').value='';m.classList.add('hidden');$('dlg').close();hapusFoto();$('form').classList.add('hidden');$('done').classList.add('hidden');$('admin').classList.remove('hidden');
     $('admin').classList.toggle('rail',!!store('rail'));load();
   }).catch(e=>m.textContent=e.message);
 };
 function load(){
   $('refresh').disabled=true;$('sync').textContent='Memuat data…';$('net').className='dot run';
-  run('getDashboardAdmin',token).then(d=>{db=d;const l=d.lokasi[0];if(l){$('unit').value=l.unit;$('lat').value=l.lat;$('lng').value=l.lng;$('radius').value=l.radius||100}$('jam').value=d.jam;$('tolak').checked=d.tolak;$('kpis').classList.remove('skel');render();$('net').className='dot ok';$('sync').textContent='Tersambung, diperbarui '+d.waktu})
+  run('getDashboardAdmin',token).then(d=>{db=d;const l=d.lokasi[0];if(l){$('unit').value=l.unit;$('lat').value=l.lat;$('lng').value=l.lng;$('radius').value=l.radius||100}$('jam').value=d.jam;$('tolak').checked=d.tolak;aturPulang(d.pulang);$('kpis').classList.remove('skel');render();$('net').className='dot ok';$('sync').textContent='Tersambung, diperbarui '+d.waktu})
   .catch(e=>{$('net').className='dot bad';$('sync').textContent=e.message}).finally(()=>$('refresh').disabled=false);
 }
 const dayList=n=>Array.from({length:n},(_,i)=>new Date(Date.parse(db.hari)-(n-1-i)*864e5).toISOString().slice(0,10));
@@ -226,7 +236,7 @@ const fmt=d=>new Date(d+'T00:00:00Z').toLocaleDateString('id-ID',{day:'numeric',
 /* KPI: angka naik saat kartu terlihat */
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.seen=true;count(e.target)}}),{threshold:.4});
 function count(el){
-  const to=+el.dataset.to,from=el.val||0,t0=performance.now();cancelAnimationFrame(el.raf);
+  const to=+el.dataset.to||0,from=el.val||0,t0=performance.now();cancelAnimationFrame(el.raf);
   if(matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=el.val=to;return}
   const step=t=>{const p=Math.min(1,(t-t0)/800);el.val=Math.round(from+(to-from)*(1-(1-p)**3));el.textContent=el.val;if(p<1)el.raf=requestAnimationFrame(step)};
   el.raf=requestAnimationFrame(step);
@@ -271,7 +281,7 @@ function render(){
   $('more').textContent=list.length>100?'Menampilkan 100 terbaru dari '+list.length+' catatan.':'';
 
   $('people').innerHTML=db.orang.map((p,i)=>{const t=(by[db.hari]||[]).filter(r=>r.o===i).map(r=>r.t);
-    const s=!p.aktif?['bad','Nonaktif']:t.includes('PULANG')?['','Sudah pulang']:t.includes('MASUK')?['ok','Sedang bertugas']:['','Belum hadir'];
+    const s=!p.aktif?['bad','Nonaktif']:t.includes('PULANG')?['','Sudah pulang']:t.includes('MASUK')?['ok',db.pulang?'Sedang bertugas':'Sudah hadir']:['','Belum hadir'];
     return '<div><span class="grow"><i class="dot '+s[0]+'"></i><b>'+esc(p.nama)+'</b><br><span class="mute">'+s[1]+', '+esc(p.bidang)+'</span></span><button class="soft" data-pin="'+i+'">'+(p.pin?'Ganti PIN':'Buat PIN')+'</button></div>'}).join('')||'Isi sheet MASTER_RELAWAN dulu.';
 }
 $('heat').onclick=e=>{if(e.target.title)$('heatInfo').textContent=e.target.title};
@@ -307,6 +317,7 @@ $('savePortal').onclick=()=>{
   const im=new Image();im.onload=()=>{const s=Math.min(1,192/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);portal(c.toDataURL('image/png'))};
   im.onerror=()=>toast('Gambar tidak terbaca.');im.src=URL.createObjectURL(f);
 };
+$('pulang').onchange=e=>run('simpanPulang',token,e.target.checked).then(on=>{db.pulang=on;aturPulang(on);render();toast(on?'Absen pulang diaktifkan.':'Absen pulang dinonaktifkan.')}).catch(x=>{e.target.checked=!e.target.checked;toast(x.message)});
 $('resetLogo').onclick=()=>portal('');
 $('here').onclick=()=>gps?($('lat').value=gps.latitude,$('lng').value=gps.longitude):toast('Lokasi belum tersedia.');
 $('saveGeo').onclick=()=>run('simpanGeofence',token,{unit:$('unit').value,lat:$('lat').value,lng:$('lng').value,radius:$('radius').value,jam:$('jam').value,tolak:$('tolak').checked}).then(()=>{toast('Aturan tersimpan.');load()}).catch(e=>toast(e.message));
